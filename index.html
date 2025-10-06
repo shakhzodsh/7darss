@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="uz">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mahsulotlar Boshqaruvi + Savatcha</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gradient-to-br from-indigo-400 to-purple-400 min-h-screen p-6">
+    <header class="flex justify-between items-center bg-white rounded-2xl shadow-lg p-4 mb-6 max-w-6xl mx-auto">
+        <h1 class="text-2xl font-bold text-gray-800">Mahsulotlar Boshqaruvi</h1>
+        <button id="cartBtn" class="relative bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg">
+            Savatcha
+            <span id="cartCount"
+                class="absolute -top-2 -right-2 bg-red-500 text-white text-xs w-5 h-5 flex items-center justify-center rounded-full">0</span>
+        </button>
+    </header>
+
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-6xl mx-auto overflow-hidden">
+        <div class="grid md:grid-cols-3 gap-6 p-6">
+            <div class="bg-gray-50 rounded-xl p-5 shadow">
+                <h2 class="text-lg font-semibold mb-3 text-gray-700">Yangi Mahsulot Qo'shish</h2>
+                <input id="name" placeholder="Mahsulot nomi" class="w-full mb-3 p-2 border rounded-lg" />
+                <input id="image" placeholder="Rasm URL: https://example.com/image.jpg"
+                    class="w-full mb-3 p-2 border rounded-lg" />
+                <input id="price" placeholder="Narxi" type="number" class="w-full mb-3 p-2 border rounded-lg" />
+                <input id="count" placeholder="Sotib olish soni" type="number"
+                    class="w-full mb-3 p-2 border rounded-lg" />
+
+                <div class="flex items-center gap-2 mb-4">
+                    <input id="hasDiscount" type="checkbox" class="w-4 h-4" />
+                    <label for="hasDiscount">Skidka bor</label>
+                </div>
+
+                <input id="discountPercent" placeholder="Skidka foizi (%)" type="number"
+                    class="w-full mb-3 p-2 border rounded-lg hidden" />
+
+                <button id="addBtn"
+                    class="w-full bg-purple-500 hover:bg-purple-600 text-white font-semibold py-2 rounded-lg">
+                    Mahsulot Qo'shish
+                </button>
+            </div>
+
+            <div class="md:col-span-2 bg-gray-50 rounded-xl p-5 shadow">
+                <h2 class="text-lg font-semibold mb-4 text-gray-700">Mahsulotlar Ro'yxati</h2>
+
+                <table class="w-full text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-gradient-to-r from-indigo-500 to-purple-500 text-white">
+                            <th class="py-2 px-3 text-left">RASM</th>
+                            <th class="py-2 px-3 text-left">NOMI</th>
+                            <th class="py-2 px-3 text-left">NARXI</th>
+                            <th class="py-2 px-3 text-left">SOTIB OLISH</th>
+                            <th class="py-2 px-3 text-left">SKIDKA</th>
+                            <th class="py-2 px-3 text-center">AMALLAR</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+
+                <p id="emptyMsg" class="text-center text-gray-500 mt-5">Hozircha mahsulot yo‘q — qo‘shing!</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="cartDrawer"
+        class="fixed top-0 right-0 w-80 h-full bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+        <div class="flex justify-between items-center p-4 border-b">
+            <h2 class="text-xl font-semibold"> Savatcha</h2>
+            <button id="closeDrawer" class="text-gray-500 hover:text-red-500 text-lg">✖</button>
+        </div>
+        <div id="cartItems" class="flex-1 overflow-y-auto p-4"></div>
+        <div class="p-4 border-t bg-gray-50">
+            <p class="font-semibold text-lg">Umumiy summa: <span id="totalPrice">0</span> so'm</p>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = "products_crud_data_v3";
+        const CART_KEY = "cart_data_v3";
+        let products = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        let cart = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+
+        const tableBody = document.getElementById("tableBody");
+        const emptyMsg = document.getElementById("emptyMsg");
+        const discountInput = document.getElementById("discountPercent");
+        const hasDiscount = document.getElementById("hasDiscount");
+        const cartBtn = document.getElementById("cartBtn");
+        const cartDrawer = document.getElementById("cartDrawer");
+        const closeDrawer = document.getElementById("closeDrawer");
+        const cartCount = document.getElementById("cartCount");
+        const cartItems = document.getElementById("cartItems");
+        const totalPrice = document.getElementById("totalPrice");
+
+        hasDiscount.addEventListener("change", () => {
+            discountInput.classList.toggle("hidden", !hasDiscount.checked);
+        });
+
+        function save() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+        }
+        function saveCart() {
+            localStorage.setItem(CART_KEY, JSON.stringify(cart));
+        }
+
+        function addToCart(id) {
+            const product = products.find(p => p.id === id);
+            if (!product) return;
+            if (cart.find(c => c.id === id)) return;
+
+            cart.push(product);
+            saveCart();
+            renderCart();
+            render();
+        }
+
+        function removeFromCart(id) {
+            cart = cart.filter(c => c.id !== id);
+            saveCart();
+            renderCart();
+            render();
+        }
+
+        function render() {
+            tableBody.innerHTML = "";
+            if (products.length === 0) {
+                emptyMsg.style.display = "block";
+                return;
+            } else emptyMsg.style.display = "none";
+
+            products.forEach((p) => {
+                const tr = document.createElement("tr");
+                const inCart = cart.find(c => c.id === p.id);
+
+                tr.className = "border-b hover:bg-gray-100 transition";
+                tr.innerHTML = `
+          <td class="py-2 px-3"><img src="${p.image}" class="w-12 h-12 object-cover rounded-md" /></td>
+          <td class="py-2 px-3 font-medium">${p.name}</td>
+          <td class="py-2 px-3">${p.price} so'm</td>
+          <td class="py-2 px-3">${p.count}</td>
+          <td class="py-2 px-3">${p.discount ? p.discount + '%' : '0%'}</td>
+          <td class="py-2 px-3 text-center flex gap-2 justify-center">
+            ${!inCart
+                        ? `<button onclick="addToCart('${p.id}')" class="bg-green-500 hover:bg-green-600 text-white px-2 py-1 rounded-md">Sotib olish</button>`
+                        : `<span class="text-gray-400 italic">Savatchada</span>`}
+            <button onclick="editProduct('${p.id}')" class="bg-yellow-400 hover:bg-yellow-500 text-white px-2 py-1 rounded-md">Tahrirlash</button>
+            <button onclick="deleteProduct('${p.id}')" class="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded-md">O'chirish</button>
+          </td>`;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function renderCart() {
+            cartCount.textContent = cart.length;
+            cartItems.innerHTML = "";
+
+            if (cart.length === 0) {
+                cartItems.innerHTML = `<p class="text-center text-gray-500 mt-5">Savatcha bo‘sh </p>`;
+                totalPrice.textContent = "0";
+                return;
+            }
+
+            let total = 0;
+            cart.forEach(item => {
+                const itemTotal = item.discount
+                    ? item.price - (item.price * item.discount / 100)
+                    : Number(item.price);
+                total += itemTotal * item.count;
+
+                const div = document.createElement("div");
+                div.className = "flex justify-between items-center mb-3 border-b pb-2";
+                div.innerHTML = `
+          <div>
+            <p class="font-medium">${item.name}</p>
+            <p class="text-sm text-gray-500">${item.price} so'm x ${item.count}</p>
+          </div>
+          <button onclick="removeFromCart('${item.id}')" class="text-red-500 text-sm hover:underline">O'chirish</button>
+        `;
+                cartItems.appendChild(div);
+            });
+            totalPrice.textContent = total.toLocaleString();
+        }
+
+        function addProduct() {
+            const name = document.getElementById("name").value.trim();
+            const image = document.getElementById("image").value.trim() || "https://via.placeholder.com/80";
+            const price = document.getElementById("price").value.trim();
+            const count = document.getElementById("count").value.trim();
+            const discount = hasDiscount.checked ? Number(discountInput.value.trim()) || 0 : null;
+
+            if (!name || !price || !count) return alert("Iltimos, barcha maydonlarni to‘ldiring!");
+
+            products.push({
+                id: Date.now().toString(),
+                name,
+                image,
+                price: Number(price),
+                count: Number(count),
+                discount
+            });
+
+            save();
+            render();
+            clearForm();
+        }
+
+        function clearForm() {
+            ["name", "image", "price", "count", "discountPercent"].forEach(id => document.getElementById(id).value = "");
+            hasDiscount.checked = false;
+            discountInput.classList.add("hidden");
+        }
+
+        function deleteProduct(id) {
+            products = products.filter(p => p.id !== id);
+            cart = cart.filter(c => c.id !== id);
+            save();
+            saveCart();
+            render();
+            renderCart();
+        }
+
+        function editProduct(id) {
+            const p = products.find(p => p.id === id);
+            if (!p) return;
+
+            const newName = prompt("Yangi nom:", p.name);
+            const newPrice = prompt("Yangi narx:", p.price);
+            const newCount = prompt("Yangi son:", p.count);
+            const newDiscount = prompt("Yangi skidka foizi:", p.discount ?? '');
+
+            if (newName && newPrice && newCount) {
+                p.name = newName;
+                p.price = Number(newPrice);
+                p.count = Number(newCount);
+                p.discount = newDiscount ? Number(newDiscount) : null;
+                save();
+                render();
+            }
+        }
+
+        document.getElementById("addBtn").addEventListener("click", addProduct);
+
+        cartBtn.addEventListener("click", () => {
+            cartDrawer.classList.toggle("translate-x-full");
+        });
+        closeDrawer.addEventListener("click", () => {
+            cartDrawer.classList.add("translate-x-full");
+        });
+
+        render();
+        renderCart();
+    </script>
+</body>
+
+</html>
